@@ -1,0 +1,31 @@
+{
+  "export_version": 1,
+  "target": "t2v",
+  "board_id": "muse-tier1-camera-chain",
+  "board_revision": 2,
+  "tier": "tier-1",
+  "source_card_id": "c-rooftop-rig",
+  "source_card_column": "ready",
+  "gate_certificate": { "h0_resolved": true, "scale_in_range": true },
+  "items": [
+    { "node_id": "s1", "label": "Wide establishing roof shot", "log_scale": 0.0, "motor_8": null },
+    {
+      "node_id": "s2",
+      "label": "Dolly yaw +90 deg onto corridor",
+      "log_scale": 0.35,
+      "motor_8": [0.7071067811865476, 0.0, 0.0, -0.7071067811865475, -0.7071067811865476, 0.35355339059327373, 0.0, 0.0]
+    },
+    {
+      "node_id": "s3",
+      "label": "Pitch +60 deg tracking drop",
+      "log_scale": -0.25,
+      "motor_8": [0.8660254037844387, -0.49999999999999994, 0.0, 0.0, 0.0, -0.05024047358083544, -0.837019052838329, 0.0]
+    },
+    {
+      "node_id": "s4",
+      "label": "Roll -45 deg whip-pan settle",
+      "log_scale": 0.1,
+      "motor_8": [0.9238795325112867, 0.0, 0.3826834323650898, 0.0, -0.4817538497282818, -0.11548494156391084, 0.4701470283560028, -0.04783542904563622]
+    }
+  ]
+}
