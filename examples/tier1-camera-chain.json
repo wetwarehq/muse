@@ -1,0 +1,212 @@
+{
+  "board_id": "muse-tier1-camera-chain",
+  "title": "Tier 1 4-Shot Composed Camera Motor Chain (Cl(3,0,1))",
+  "revision": 2,
+  "tier": "tier-1",
+  "source_id": "s1",
+  "sink_id": "s4",
+  "log_scale_bounds": [
+    -1.5,
+    1.5
+  ],
+  "nodes": [
+    {
+      "id": "s1",
+      "tier": "panel",
+      "fca_bits": 5,
+      "label": "Wide establishing roof shot",
+      "log_scale": 0.0,
+      "mv_16": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "code_idx": 10,
+      "stalk_vec": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "s2",
+      "tier": "panel",
+      "fca_bits": 5,
+      "label": "Dolly yaw +90 deg onto corridor",
+      "log_scale": 0.35,
+      "mv_16": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "code_idx": 11,
+      "stalk_vec": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "s3",
+      "tier": "panel",
+      "fca_bits": 13,
+      "label": "Pitch +60 deg tracking drop",
+      "log_scale": -0.25,
+      "mv_16": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "code_idx": 12,
+      "stalk_vec": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "s4",
+      "tier": "panel",
+      "fca_bits": 13,
+      "label": "Roll -45 deg whip-pan settle",
+      "log_scale": 0.1,
+      "mv_16": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "code_idx": 13,
+      "stalk_vec": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "src": "s1",
+      "dst": "s2",
+      "kind": "chrono",
+      "wedge_norm": 1.0,
+      "motor_8": [
+        0.7071067811865476,
+        0.0,
+        0.0,
+        -0.7071067811865475,
+        -0.7071067811865476,
+        0.35355339059327373,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "src": "s2",
+      "dst": "s3",
+      "kind": "chrono",
+      "wedge_norm": 1.25,
+      "motor_8": [
+        0.8660254037844387,
+        -0.49999999999999994,
+        0.0,
+        0.0,
+        0.0,
+        -0.05024047358083544,
+        -0.837019052838329,
+        0.0
+      ]
+    },
+    {
+      "src": "s3",
+      "dst": "s4",
+      "kind": "chrono",
+      "wedge_norm": 0.85,
+      "motor_8": [
+        0.9238795325112867,
+        0.0,
+        0.3826834323650898,
+        0.0,
+        -0.4817538497282818,
+        -0.11548494156391084,
+        0.4701470283560028,
+        -0.04783542904563622
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "c-rooftop-rig",
+      "title": "Rooftop 4-move camera chain",
+      "column": "ready",
+      "node_ids": [
+        "s1",
+        "s2",
+        "s3",
+        "s4"
+      ],
+      "kill_reason": null
+    }
+  ],
+  "gate": {
+    "tier": "tier-1",
+    "h1_energy": 0.0,
+    "h0_resolved": true,
+    "scale_in_range": true
+  }
+}

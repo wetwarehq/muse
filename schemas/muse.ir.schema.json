@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wetwarehq/muse/schemas/muse.ir.schema.json",
+  "title": "wetwarehq/muse Creative Kanban & Storyboard IR",
+  "description": "3-record storyboard IR (Node, Edge, Gate) inside a revision-guarded creative kanban Board.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "board_id",
+    "title",
+    "revision",
+    "tier",
+    "source_id",
+    "sink_id",
+    "log_scale_bounds",
+    "nodes",
+    "edges",
+    "cards",
+    "gate"
+  ],
+  "properties": {
+    "board_id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "revision": { "type": "integer", "minimum": 0 },
+    "tier": { "type": "string", "enum": ["tier-0", "tier-1"] },
+    "source_id": { "type": "string", "minLength": 1 },
+    "sink_id": { "type": "string", "minLength": 1 },
+    "log_scale_bounds": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Node" }
+    },
+    "edges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Edge" }
+    },
+    "cards": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Card" }
+    },
+    "gate": { "$ref": "#/$defs/Gate" }
+  },
+  "$defs": {
+    "Node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tier", "fca_bits", "label", "log_scale", "mv_16", "code_idx", "stalk_vec"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "tier": { "type": "string", "enum": ["macro", "event", "panel"] },
+        "fca_bits": { "type": "integer", "minimum": 0 },
+        "label": { "type": "string", "minLength": 1 },
+        "log_scale": { "type": "number" },
+        "mv_16": {
+          "type": ["array", "null"],
+          "items": { "type": "number" },
+          "minItems": 16,
+          "maxItems": 16
+        },
+        "code_idx": { "type": ["integer", "null"], "minimum": 0 },
+        "stalk_vec": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2
+        }
+      }
+    },
+    "Edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["src", "dst", "kind", "wedge_norm", "motor_8"],
+      "properties": {
+        "src": { "type": "string", "minLength": 1 },
+        "dst": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["chrono", "causal", "subevent", "refers"] },
+        "wedge_norm": { "type": "number", "minimum": 0 },
+        "motor_8": {
+          "type": ["array", "null"],
+          "items": { "type": "number" },
+          "minItems": 8,
+          "maxItems": 8
+        }
+      }
+    },
+    "Gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "h1_energy", "h0_resolved", "scale_in_range"],
+      "properties": {
+        "tier": { "type": "string", "enum": ["tier-0", "tier-1"] },
+        "h1_energy": { "type": "number", "minimum": 0 },
+        "h0_resolved": { "type": "boolean" },
+        "scale_in_range": { "type": "boolean" }
+      }
+    },
+    "Card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "column", "node_ids", "kill_reason"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "column": {
+          "type": "string",
+          "enum": ["spark", "draft", "review", "ready", "rendered", "killed"]
+        },
+        "node_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "kill_reason": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
