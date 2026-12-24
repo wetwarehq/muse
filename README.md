@@ -1,2 +1,2 @@
 # muse
-An agentic creative engine.
+An agentic creative kanban.
