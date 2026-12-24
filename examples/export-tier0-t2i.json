@@ -1,0 +1,15 @@
+{
+  "export_version": 1,
+  "target": "t2i",
+  "board_id": "muse-tier0-flashback",
+  "board_revision": 1,
+  "tier": "tier-0",
+  "source_card_id": "c-flashback",
+  "source_card_column": "ready",
+  "gate_certificate": { "h0_resolved": true, "scale_in_range": true },
+  "items": [
+    { "node_id": "p1", "label": "Cold open: shattered lantern in rain", "log_scale": 0.0, "motor_8": null },
+    { "node_id": "p2", "label": "Flashback: oath sworn before the storm", "log_scale": 0.0, "motor_8": null },
+    { "node_id": "p3", "label": "Cut back: hand picks up intact seal", "log_scale": 0.0, "motor_8": null }
+  ]
+}

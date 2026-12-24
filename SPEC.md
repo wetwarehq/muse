@@ -59,6 +59,8 @@ Basis order (8 floats): `(s, e23, e31, e12, e01, e02, e03, e0123)` with metric $
 
 ## 4. Explicit Kill-Gates (`F1–F4`)
 
+See the [falsification protocol and append-only kill errata](specs/kill-gates.md) for baselines, metrics, and test regimes.
+
 - **F1 (GA stalk gate):** If Tier 1 fails to beat a scalarized $`st`$-DAG + quaternion MLP on $`k \ge 3`$ chained transforms at $`\le 200`$ sequences → **drop GA stalks**; keep Tier 0 only.
 - **F2 (Spark hypothesis gate):** If `wedge_norm` and `h1_energy` fail to correlate with human-rated creative surprise *after* conditioning on coherence (vs isotropic noise) → **drop the sheaf/bivector spark hypothesis**.
 - **F3 (Polly magnitude wall):** Out-of-distribution zoom/scale shifts stay strictly in `log_scale` outside rotors (`scale_in_range = false` blocks promotion to `ready`).
@@ -71,6 +73,7 @@ Basis order (8 floats): `(s, e23, e31, e12, e01, e02, e03, e0123)` with metric $
 - **Upstream:** `WET-186` (multiplot sampling) → candidate beats; `WET-183` (physics blueprints) → Tier 1 spatial constraints.
 - **Downstream:** `WET-179` (T2I prompt permutations), `WET-182` (T2V execution harness), `WET-128` (agentic film crew).
 - **Transport:** `WET-190` stateless HTTP/CLI contract (`llms.txt`, typed JSON/JSONL IR, zero-frontend default) for any future remote endpoints.
+- **Wire specifications:** [Downstream export contracts](specs/export-contracts.md) ([ExportBundle schema](schemas/muse.export.schema.json)) and [HTTP/CLI transport](specs/transport-contract.md) ([JSONL record schema](schemas/muse.jsonl.schema.json)).
 
 ---
 

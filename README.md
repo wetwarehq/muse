@@ -32,9 +32,13 @@ python3 check.py --schema
 - `SPEC.md` — Formal SPECBASE contract: 3-record IR, kanban state machine, Tier 0/1 rules, `Cl(3,0,1)` conventions, `F1–F4` kill-gates, citations.
 - `AGENTS.md` — Compact harness bootstrap & invariants for autonomous coding agents.
 - `schemas/muse.ir.schema.json` — Strict JSON Schema Draft 2020-12 for `Board`, `Node`, `Edge`, `Gate`, and `Card`.
+- [Export contracts](specs/export-contracts.md) and [ExportBundle schema](schemas/muse.export.schema.json) — Fail-closed T2I, T2V, and crew handoffs.
+- [Transport contract](specs/transport-contract.md) and [JSONL record schema](schemas/muse.jsonl.schema.json) — Stateless HTTP/CLI discovery, revision checks, and JSONL.
+- [Kill-gate protocol](specs/kill-gates.md) — F1–F4 baselines, falsification criteria, and append-only errata.
 - `common/protocol.py` — Typed Python 3 stdlib implementation: `Motor3D` (`Cl(3,0,1)`), `fca_meet`/`fca_join`, `wedge_norm_4d`, `validate_st_dag`, `sheaf_coboundary_energy`, `compute_gate`, `validate_board`, and `apply_card_transition`.
 - `examples/tier0-storyboard.json` — Tier 0 flashback storyboard witness (`chrono` ≠ `causal`, zero GA overhead).
 - `examples/tier1-camera-chain.json` — Tier 1 4-shot composed `Cl(3,0,1)` camera motor chain witness.
+- [Tier 0 T2I export](examples/export-tier0-t2i.json) and [Tier 1 T2V export](examples/export-tier1-t2v.json) — Witness bundles derived from those Boards.
 - `check.py` — Zero-dep verifier (schema checks, GFM math lint, algebraic proofs, fixture checks, negative boundary mutants).
 
 ## Status

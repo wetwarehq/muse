@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify `wetwarehq/muse` specbase, IR schema, GFM math, and executable witnesses.
+"""Verify the muse specbase, contract schemas, GFM math, and executable witnesses.
 
 Usage:
     python3 check.py --selftest
@@ -10,12 +10,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import json
 import math
 from pathlib import Path
 import re
 import sys
 from typing import Any
+from urllib.parse import urldefrag, urljoin
 
 sys.dont_write_bytecode = True
 
@@ -48,7 +50,12 @@ from common.protocol import (  # noqa: E402
     wedge_norm_4d,
 )
 
-SCHEMA_PATH = ROOT / "schemas" / "muse.ir.schema.json"
+SCHEMAS_DIR = ROOT / "schemas"
+SCHEMA_ID_PREFIX = "https://github.com/wetwarehq/muse/schemas/"
+IR_SCHEMA_ID = SCHEMA_ID_PREFIX + "muse.ir.schema.json"
+EXPORT_SCHEMA_ID = SCHEMA_ID_PREFIX + "muse.export.schema.json"
+JSONL_SCHEMA_ID = SCHEMA_ID_PREFIX + "muse.jsonl.schema.json"
+SCHEMA_IDS = (IR_SCHEMA_ID, EXPORT_SCHEMA_ID, JSONL_SCHEMA_ID)
 EXAMPLES_DIR = ROOT / "examples"
 
 
@@ -56,16 +63,24 @@ def verify_gfm_math_rendering(md_path: Path) -> list[str]:
     """Static guard for GitHub GFM math & inline-symbol rendering."""
     text = md_path.read_text(encoding="utf-8")
     errors: list[str] = []
-    in_fence = False
+    fence = ""
+    is_math = False
     for lineno, line in enumerate(text.splitlines(), 1):
         stripped = line.lstrip()
-        if stripped.startswith("```"):
-            in_fence = not in_fence
+        if fence:
+            if re.fullmatch(re.escape(fence) + re.escape(fence[0]) + r"*\s*", stripped):
+                fence = ""
+            elif is_math:
+                if "<" in line or ">" in line:
+                    errors.append(f"{md_path.name}:{lineno}: use \\lt/\\gt instead of </> in math")
+                if re.search(r"(?<!\\)\$", line):
+                    errors.append(f"{md_path.name}:{lineno}: no dollar delimiters inside a math fence")
             continue
-        if in_fence:
+        opening = re.match(r"(`{3,}|~{3,})(.*)", stripped)
+        if opening:
+            fence = opening[1]
+            is_math = opening[2].strip() == "math"
             continue
-        if "$$" in line:
-            errors.append(f"{md_path.name}:{lineno}: use fenced ```math instead of $$")
         is_table = stripped.startswith("|") and stripped.endswith("|")
         for m in re.finditer(r"\$`([^`\n]+?)`\$", line):
             body = m.group(1)
@@ -79,17 +94,37 @@ def verify_gfm_math_rendering(md_path: Path) -> list[str]:
                 )
         cleaned = re.sub(r"\$`[^`\n]+?`\$", "", line)
         cleaned = re.sub(r"`[^`\n]+?`", "", cleaned)
-        if re.search(r"(?<!\\)\$", cleaned):
+        if "$$" in cleaned:
+            errors.append(f"{md_path.name}:{lineno}: use fenced ```math instead of $$")
+        elif re.search(r"(?<!\\)\$", cleaned):
             errors.append(f"{md_path.name}:{lineno}: unprotected '$' outside $`...`$")
+    if fence and is_math:
+        errors.append(f"{md_path.name}: unclosed math fence")
     return errors
 
 
-def _validate_against_schema_subset(obj: Any, schema: dict[str, Any], root: dict[str, Any], path: str = "$") -> list[str]:
-    """Minimal Draft 2020-12 validator covering the constructs in muse.ir.schema.json."""
+def _resolve_schema_ref(ref: str, base: str, registry: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    document, fragment = urldefrag(urljoin(base, ref))
+    schema = registry[document]
+    if fragment:
+        assert fragment.startswith("/$defs/"), f"unsupported schema fragment: {ref}"
+        schema = schema["$defs"][fragment.removeprefix("/$defs/")]
+    return schema, document
+
+
+def _validate_against_schema_subset(
+    obj: Any, schema: dict[str, Any], base: str, registry: dict[str, Any], path: str = "$",
+) -> list[str]:
+    """Validate decoded witnesses against the Draft 2020-12 subset used here."""
+    def validate(value: Any, sub: dict[str, Any], subpath: str = path) -> list[str]:
+        return _validate_against_schema_subset(value, sub, base, registry, subpath)
+
     if "$ref" in schema:
-        ref = schema["$ref"]
-        assert ref.startswith("#/$defs/"), f"unsupported $ref: {ref}"
-        return _validate_against_schema_subset(obj, root["$defs"][ref.split("/")[-1]], root, path)
+        sub, document = _resolve_schema_ref(schema["$ref"], base, registry)
+        return _validate_against_schema_subset(obj, sub, document, registry, path)
+
+    def equals(value: Any) -> bool:
+        return obj == value and isinstance(obj, bool) == isinstance(value, bool)
 
     errors: list[str] = []
     expected_type = schema.get("type")
@@ -101,9 +136,11 @@ def _validate_against_schema_subset(obj: Any, schema: dict[str, Any], root: dict
                 matched = True
             elif t == "boolean" and isinstance(obj, bool):
                 matched = True
-            elif t == "integer" and isinstance(obj, int) and not isinstance(obj, bool):
+            elif t == "integer" and (
+                type(obj) is int or (isinstance(obj, float) and obj.is_integer())
+            ):
                 matched = True
-            elif t == "number" and isinstance(obj, (int, float)) and not isinstance(obj, bool):
+            elif t == "number" and (type(obj) is int or (isinstance(obj, float) and math.isfinite(obj))):
                 matched = True
             elif t == "string" and isinstance(obj, str):
                 matched = True
@@ -114,12 +151,22 @@ def _validate_against_schema_subset(obj: Any, schema: dict[str, Any], root: dict
         if not matched:
             return [f"{path}: expected type {expected_type}, got {type(obj).__name__}"]
 
-    if obj is None:
-        return errors
-    if "enum" in schema and obj not in schema["enum"]:
+    if "const" in schema and not equals(schema["const"]):
+        errors.append(f"{path}: expected {schema['const']!r}, got {obj!r}")
+    if "enum" in schema and not any(equals(value) for value in schema["enum"]):
         errors.append(f"{path}: value {obj!r} not in enum {schema['enum']!r}")
+    if "oneOf" in schema:
+        options = [validate(obj, sub) for sub in schema["oneOf"]]
+        if sum(not option for option in options) != 1:
+            errors.append(f"{path}: must match exactly one oneOf branch: {options}")
+    if "if" in schema:
+        branch = "else" if validate(obj, schema["if"]) else "then"
+        if branch in schema:
+            errors.extend(validate(obj, schema[branch]))
     if isinstance(obj, str) and "minLength" in schema and len(obj) < schema["minLength"]:
         errors.append(f"{path}: string shorter than minLength {schema['minLength']}")
+    if isinstance(obj, str) and "pattern" in schema and not re.search(schema["pattern"], obj):
+        errors.append(f"{path}: string does not match {schema['pattern']!r}")
     if isinstance(obj, (int, float)) and not isinstance(obj, bool):
         if "minimum" in schema and obj < schema["minimum"]:
             errors.append(f"{path}: {obj} < minimum {schema['minimum']}")
@@ -131,10 +178,10 @@ def _validate_against_schema_subset(obj: Any, schema: dict[str, Any], root: dict
         if "prefixItems" in schema:
             for i, sub in enumerate(schema["prefixItems"]):
                 if i < len(obj):
-                    errors.extend(_validate_against_schema_subset(obj[i], sub, root, f"{path}[{i}]"))
+                    errors.extend(validate(obj[i], sub, f"{path}[{i}]"))
         if "items" in schema:
             for i, item in enumerate(obj):
-                errors.extend(_validate_against_schema_subset(item, schema["items"], root, f"{path}[{i}]"))
+                errors.extend(validate(item, schema["items"], f"{path}[{i}]"))
     if isinstance(obj, dict):
         for req in schema.get("required", []):
             if req not in obj:
@@ -146,7 +193,7 @@ def _validate_against_schema_subset(obj: Any, schema: dict[str, Any], root: dict
                 errors.append(f"{path}: unexpected properties {sorted(extra)!r}")
         for k, v in obj.items():
             if k in props:
-                errors.extend(_validate_against_schema_subset(v, props[k], root, f"{path}.{k}"))
+                errors.extend(validate(v, props[k], f"{path}.{k}"))
     return errors
 
 
@@ -219,31 +266,182 @@ def _mm4(A: list[list[float]], B: list[list[float]]) -> list[list[float]]:
     return [[sum(A[i][k] * B[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
 
-def check_schema() -> SelftestReport:
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert set(schema["$defs"].keys()) == {"Node", "Edge", "Gate", "Card"}
-    assert set(schema["required"]) >= {"board_id", "revision", "tier", "nodes", "edges", "cards", "gate"}
-    return SelftestReport("schema", True, 3, "Draft 2020-12 3-record IR + Card validated")
+def check_schema(schemas: dict[str, Any]) -> SelftestReport:
+    types = {"array", "boolean", "integer", "null", "number", "object", "string"}
+    schema_maps = {"$defs", "properties"}
+    schema_lists = {"oneOf", "prefixItems"}
+    subschemas = {"else", "if", "items", "then"}
+    strings = {"$id", "$schema", "description", "pattern", "title"}
+    counts = {"minItems", "maxItems", "minLength"}
+    supported = schema_maps | schema_lists | subschemas | strings | counts | {
+        "$ref", "additionalProperties", "const", "enum", "minimum", "required", "type",
+    }
+
+    def walk(schema: dict[str, Any], base: str) -> None:
+        assert isinstance(schema, dict) and schema.keys() <= supported, f"unsupported schema: {schema}"
+        for key, value in schema.items():
+            if key == "$ref":
+                assert isinstance(value, str) and len(schema) == 1
+                _resolve_schema_ref(value, base, schemas)
+            elif key in schema_maps:
+                assert isinstance(value, dict)
+                for sub in value.values():
+                    walk(sub, base)
+            elif key in schema_lists:
+                assert isinstance(value, list) and value
+                for sub in value:
+                    walk(sub, base)
+            elif key in subschemas:
+                walk(value, base)
+            elif key in strings:
+                assert isinstance(value, str)
+                if key == "pattern":
+                    re.compile(value)
+            elif key in counts:
+                assert type(value) is int and value >= 0
+            elif key == "type":
+                names = [value] if isinstance(value, str) else value
+                assert isinstance(names, list) and names and set(names) <= types
+                assert len(names) == len(set(names))
+            elif key == "additionalProperties":
+                assert value is False
+            elif key == "minimum":
+                assert type(value) in (int, float) and (type(value) is int or math.isfinite(value))
+            elif key == "required":
+                assert isinstance(value, list) and all(isinstance(k, str) for k in value)
+                assert len(value) == len(set(value)) and set(value) <= schema.get("properties", {}).keys()
+            elif key == "enum":
+                assert isinstance(value, list) and value
+
+    assert set(schemas) == set(SCHEMA_IDS)
+    for base, schema in schemas.items():
+        assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+        assert base == schema["$id"]
+        walk(schema, base)
+    ir = schemas[IR_SCHEMA_ID]
+    assert set(ir["$defs"]) == {"Node", "Edge", "Gate", "Card"}
+    assert set(ir["required"]) >= {"board_id", "revision", "tier", "nodes", "edges", "cards", "gate"}
+    return SelftestReport("schema", True, 3, "Draft 2020-12 IR, export, and JSONL schema structure validated")
 
 
-def run_selftest() -> list[SelftestReport]:
+def check_contract_witnesses(
+    raw_boards: dict[str, Any], schemas: dict[str, Any],
+) -> list[SelftestReport]:
+    def validate(value: dict[str, Any], base: str) -> list[str]:
+        return _validate_against_schema_subset(value, schemas[base], base, schemas)
+
+    bundles = {}
+    for suffix, source, target in (
+        ("tier0-t2i", "tier0-storyboard.json", "t2i"),
+        ("tier1-t2v", "tier1-camera-chain.json", "t2v"),
+    ):
+        name = f"export-{suffix}.json"
+        bundle = json.loads((EXAMPLES_DIR / name).read_text(encoding="utf-8"))
+        errors = validate(bundle, EXPORT_SCHEMA_ID)
+        assert not errors, f"{name}: {errors}"
+        board = raw_boards[source]
+        card = next(c for c in board["cards"] if c["id"] == bundle["source_card_id"])
+        assert (bundle["target"], bundle["board_id"], bundle["board_revision"], bundle["tier"],
+                bundle["source_card_column"]) == (
+            target, board["board_id"], board["revision"], board["tier"], card["column"],
+        )
+        assert bundle["gate_certificate"] == {
+            k: board["gate"][k] for k in ("h0_resolved", "scale_in_range")
+        }
+        assert [item["node_id"] for item in bundle["items"]] == card["node_ids"]
+        nodes = {n["id"]: n for n in board["nodes"]}
+        previous = None
+        for item in bundle["items"]:
+            node = nodes[item["node_id"]]
+            assert (item["label"], item["log_scale"]) == (node["label"], node["log_scale"])
+            motors = [
+                edge["motor_8"] for edge in board["edges"]
+                if target == "t2v" and board["tier"] == "tier-1"
+                and edge["kind"] == "chrono" and edge["src"] == previous
+                and edge["dst"] == node["id"] and edge["motor_8"] is not None
+            ]
+            assert len(motors) <= 1, f"{name}: ambiguous source motor for {node['id']}"
+            assert item["motor_8"] == (motors[0] if motors else None), f"{name}: motor differs at {node['id']}"
+            previous = node["id"]
+        bundles[target] = bundle
+
+    t2i, t2v = bundles["t2i"], bundles["t2v"]
+    motor = t2v["items"][1]["motor_8"]
+    assert motor is not None
+    leak = deepcopy(t2i)
+    leak["items"][0]["motor_8"] = motor
+    bad_exports = (
+        ({**t2i, "source_card_column": "draft"}, "$.source_card_column"),
+        ({**t2i, "gate_certificate": {**t2i["gate_certificate"], "h0_resolved": False}},
+         "$.gate_certificate.h0_resolved"),
+        ({**t2i, "gate_certificate": {**t2i["gate_certificate"], "scale_in_range": False}},
+         "$.gate_certificate.scale_in_range"),
+        (leak, "$.items[0].motor_8"),
+        ({**t2v, "target": "crew"}, "$.items[1].motor_8"),
+        ({**t2i, "items": []}, "$.items"),
+    )
+    for mutant, field in bad_exports:
+        assert any(error.startswith(f"{field}:") for error in validate(mutant, EXPORT_SCHEMA_ID)), field
+
+    board = raw_boards["tier0-storyboard.json"]
+    card = board["cards"][0]
+    transitioned = apply_card_transition(
+        board_from_dict(board), card["id"], CardColumn.RENDERED, based_on_revision=board["revision"],
+    )
+    snapshot = {"type": "board.snapshot", "board": board}
+    transition = {
+        "type": "card.transition", "board_id": board["board_id"], "board_revision": transitioned.revision,
+        "based_on_revision": board["revision"], "card_id": card["id"], "from_column": card["column"],
+        "to_column": transitioned.cards[0].column.value, "kill_reason": None,
+    }
+    gate = {"type": "gate.evaluated", "board_id": board["board_id"],
+            "board_revision": board["revision"], "gate": board["gate"]}
+    export = {"type": "export.emitted", "bundle": t2i}
+    crew = {**export, "bundle": {**t2i, "target": "crew", "source_card_column": "rendered",
+                                 "board_revision": transitioned.revision}}
+    kill = {**transition, "board_revision": transitioned.revision + 1,
+            "based_on_revision": transitioned.revision, "from_column": "rendered",
+            "to_column": "killed", "kill_reason": "F1: see erratum 1"}
+    records = (snapshot, transition, gate, export, crew, kill)
+    for record in records:
+        errors = validate(record, JSONL_SCHEMA_ID)
+        assert not errors, f"{record['type']}: {errors}"
+
+    bad_records = (
+        {},
+        {**snapshot, "board": {**board, "nodes": []}},
+        {**transition, "kill_reason": "unexpected"},
+        {**kill, "kill_reason": " \t"},
+        {**gate, "gate": {**board["gate"], "scale_in_range": 1}},
+        {**export, "bundle": leak},
+    )
+    for record in bad_records:
+        assert validate(record, JSONL_SCHEMA_ID), f"invalid record accepted: {record}"
+    return [
+        SelftestReport("export-witnesses", True, len(bundles), "T2I and T2V bundles match source snapshots"),
+        SelftestReport("export-mutants", True, len(bad_exports), "source column, gate, motor tier/target, empty items rejected"),
+        SelftestReport("jsonl-witnesses", True, len(records) + len(bad_records), "all four wire records and boundary mutants checked"),
+    ]
+
+
+def run_selftest(schemas: dict[str, Any]) -> list[SelftestReport]:
     reports: list[SelftestReport] = []
 
     # 1. Schema structure
-    reports.append(check_schema())
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    reports.append(check_schema(schemas))
 
     # 2. Markdown GFM math lint & AGENTS.md 16 KiB harness ceiling
     md_checks = 0
-    for md_name in ("README.md", "SPEC.md", "AGENTS.md"):
-        errs = verify_gfm_math_rendering(ROOT / md_name)
+    md_paths = [ROOT / name for name in ("README.md", "SPEC.md", "AGENTS.md")]
+    md_paths.extend(sorted((ROOT / "specs").glob("*.md")))
+    for md_path in md_paths:
+        errs = verify_gfm_math_rendering(md_path)
         assert not errs, f"GFM lint failed: {errs}"
         md_checks += 1
     agents_bytes = (ROOT / "AGENTS.md").stat().st_size
     assert agents_bytes < 16384, f"AGENTS.md exceeds 16 KiB cap ({agents_bytes} bytes)"
     md_checks += 1
-    reports.append(SelftestReport("docs-and-gfm", True, md_checks, f"3 docs clean; AGENTS.md={agents_bytes}B"))
+    reports.append(SelftestReport("docs-and-gfm", True, md_checks, f"{len(md_paths)} docs clean; AGENTS.md={agents_bytes}B"))
 
     # 3. FCA concept lattice axioms (idempotence, commutativity, associativity, absorption)
     vals = (0, 1, 3, 5, 7, 12, 15)
@@ -298,17 +496,22 @@ def run_selftest() -> list[SelftestReport]:
     # 6. Validate committed witness fixtures (schema + invariants)
     fixture_checks = 0
     loaded_boards: dict[str, Board] = {}
+    raw_boards: dict[str, Any] = {}
     for fpath in sorted(EXAMPLES_DIR.glob("*.json")):
+        if fpath.name.startswith("export-"):
+            continue
         raw = json.loads(fpath.read_text(encoding="utf-8"))
-        serrs = _validate_against_schema_subset(raw, schema, schema)
+        serrs = _validate_against_schema_subset(raw, schemas[IR_SCHEMA_ID], IR_SCHEMA_ID, schemas)
         assert not serrs, f"{fpath.name} schema errors: {serrs}"
         b = board_from_dict(raw)
         berrs = validate_board(b)
         assert not berrs, f"{fpath.name} board errors: {berrs}"
         loaded_boards[fpath.name] = b
+        raw_boards[fpath.name] = raw
         fixture_checks += 2
     assert len(loaded_boards) == 2
     reports.append(SelftestReport("witness-fixtures", True, fixture_checks, "tier0 flashback & tier1 camera-chain valid"))
+    reports.extend(check_contract_witnesses(raw_boards, schemas))
 
     # 7. Negative mutants: cycle, Tier 0 GA leak, H^1 block, Polly scale block, stale revision, kill_reason
     mut_checks = 0
@@ -415,16 +618,20 @@ def run_selftest() -> list[SelftestReport]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify wetwarehq/muse specbase.")
     parser.add_argument("--selftest", action="store_true", help="Run full verification suite.")
-    parser.add_argument("--schema", action="store_true", help="Validate JSON schema only.")
+    parser.add_argument("--schema", action="store_true", help="Validate JSON schema structure only.")
     parser.add_argument("--quiet", action="store_true", help="Print only final summary.")
     args = parser.parse_args(argv)
+    schemas = {
+        base: json.loads((SCHEMAS_DIR / base.rsplit("/", 1)[1]).read_text(encoding="utf-8"))
+        for base in SCHEMA_IDS
+    }
 
     if args.schema and not args.selftest:
-        r = check_schema()
+        r = check_schema(schemas)
         print(f"PASS {r.name:<18} ({r.checks:>2} checks) — {r.summary}")
         return 0
 
-    reports = run_selftest()
+    reports = run_selftest(schemas)
     total_checks = sum(r.checks for r in reports)
     if not args.quiet:
         for r in reports:
