@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wetwarehq/muse/schemas/muse.jsonl.schema.json",
+  "title": "wetwarehq/muse JSONL record v1",
+  "oneOf": [
+    { "$ref": "#/$defs/BoardSnapshot" },
+    { "$ref": "#/$defs/CardTransition" },
+    { "$ref": "#/$defs/GateEvaluated" },
+    { "$ref": "#/$defs/ExportEmitted" }
+  ],
+  "$defs": {
+    "BoardSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "board"],
+      "properties": {
+        "type": { "const": "board.snapshot" },
+        "board": { "$ref": "muse.ir.schema.json" }
+      }
+    },
+    "CardTransition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "board_id", "board_revision", "based_on_revision", "card_id", "from_column", "to_column", "kill_reason"],
+      "properties": {
+        "type": { "const": "card.transition" },
+        "board_id": { "type": "string", "minLength": 1 },
+        "board_revision": { "type": "integer", "minimum": 1 },
+        "based_on_revision": { "type": "integer", "minimum": 0 },
+        "card_id": { "type": "string", "minLength": 1 },
+        "from_column": { "enum": ["spark", "draft", "review", "ready", "rendered"] },
+        "to_column": { "enum": ["spark", "draft", "review", "ready", "rendered", "killed"] },
+        "kill_reason": { "type": ["string", "null"] }
+      },
+      "if": { "properties": { "to_column": { "const": "killed" } } },
+      "then": { "properties": { "kill_reason": { "type": "string", "pattern": "\\S" } } },
+      "else": { "properties": { "kill_reason": { "type": "null" } } }
+    },
+    "GateEvaluated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "board_id", "board_revision", "gate"],
+      "properties": {
+        "type": { "const": "gate.evaluated" },
+        "board_id": { "type": "string", "minLength": 1 },
+        "board_revision": { "type": "integer", "minimum": 0 },
+        "gate": { "$ref": "muse.ir.schema.json#/$defs/Gate" }
+      }
+    },
+    "ExportEmitted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "bundle"],
+      "properties": {
+        "type": { "const": "export.emitted" },
+        "bundle": { "$ref": "muse.export.schema.json" }
+      }
+    }
+  }
+}

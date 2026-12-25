@@ -1,0 +1,76 @@
+{
+  "board_id": "muse-tier0-flashback",
+  "title": "Tier 0 Flashback Storyboard Witness (No GA Stalks)",
+  "revision": 1,
+  "tier": "tier-0",
+  "source_id": "m1",
+  "sink_id": "p3",
+  "log_scale_bounds": [-2.0, 2.0],
+  "nodes": [
+    {
+      "id": "m1",
+      "tier": "macro",
+      "fca_bits": 1,
+      "label": "Act I — Arrival & Rupture",
+      "log_scale": 0.0,
+      "mv_16": null,
+      "code_idx": 0,
+      "stalk_vec": [1.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "id": "p1",
+      "tier": "panel",
+      "fca_bits": 3,
+      "label": "Cold open: shattered lantern in rain",
+      "log_scale": 0.0,
+      "mv_16": null,
+      "code_idx": 1,
+      "stalk_vec": [1.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "id": "p2",
+      "tier": "panel",
+      "fca_bits": 7,
+      "label": "Flashback: oath sworn before the storm",
+      "log_scale": 0.0,
+      "mv_16": null,
+      "code_idx": 2,
+      "stalk_vec": [1.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "id": "p3",
+      "tier": "panel",
+      "fca_bits": 3,
+      "label": "Cut back: hand picks up intact seal",
+      "log_scale": 0.0,
+      "mv_16": null,
+      "code_idx": 3,
+      "stalk_vec": [1.0, 0.0, 0.0, 0.0]
+    }
+  ],
+  "edges": [
+    { "src": "m1", "dst": "p1", "kind": "chrono", "wedge_norm": 0.0, "motor_8": null },
+    { "src": "p1", "dst": "p2", "kind": "chrono", "wedge_norm": 1.414213562, "motor_8": null },
+    { "src": "p2", "dst": "p3", "kind": "chrono", "wedge_norm": 1.0, "motor_8": null },
+    { "src": "p2", "dst": "p1", "kind": "causal", "wedge_norm": 1.414213562, "motor_8": null },
+    { "src": "p1", "dst": "p3", "kind": "causal", "wedge_norm": 0.5, "motor_8": null },
+    { "src": "p1", "dst": "m1", "kind": "subevent", "wedge_norm": 0.0, "motor_8": null },
+    { "src": "p2", "dst": "m1", "kind": "subevent", "wedge_norm": 0.0, "motor_8": null },
+    { "src": "p3", "dst": "m1", "kind": "subevent", "wedge_norm": 0.0, "motor_8": null }
+  ],
+  "cards": [
+    {
+      "id": "c-flashback",
+      "title": "Cold-open lantern flashback",
+      "column": "ready",
+      "node_ids": ["p1", "p2", "p3"],
+      "kill_reason": null
+    }
+  ],
+  "gate": {
+    "tier": "tier-0",
+    "h1_energy": 0.0,
+    "h0_resolved": true,
+    "scale_in_range": true
+  }
+}
